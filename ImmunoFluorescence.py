@@ -14,6 +14,8 @@ from opentrons import protocol_api
 from collections import defaultdict
 from types import SimpleNamespace
 from contextlib import suppress
+import serial
+import time
 import math
 import datetime
 import csv
@@ -31,57 +33,15 @@ metadata = {
 requirements = {"robotType": "OT-2", "apiLevel": "2.28"}
 
 
-def add_parameters(parameters: protocol_api.Parameters):
+def add_parameters(parameters):
     """
     Parse the TSV file and fill in some parameter information.  This is duplicated from Utilities.  I don't know
     another method to pass the information when on the robot.
 
     @param parameters:
     """
-    # TSV file location on OT-2
-    tsv_file_path = "{0}var{0}lib{0}jupyter{0}notebooks{0}ProcedureFile.tsv".format(os.sep)
 
-    # If not on the OT-2, get temp TSV file location on Windows Computers for simulation
-    if not os.path.isfile(tsv_file_path):
-        tsv_file_path = "C:{0}Users{0}{1}{0}Documents{0}TempTSV.tsv".format(os.sep, os.getlogin())
-
-    line_num = 0
-    options_dictionary = defaultdict(str)
-    sample_dictionary = defaultdict(list)
-    index_file = list(csv.reader(open(tsv_file_path), delimiter='\t'))
-
-    for line in index_file:
-        if line_num == 0:
-            options_dictionary["Version"] = line[1]
-            options_dictionary["Template"] = line[0].strip("#")
-        line_num += 1
-        col_count = len(line)
-        tmp_line = []
-        sample_key = ""
-        if col_count > 0 and "#" not in line[0] and len(line[0].split("#")[0]) > 0:
-            # Skip any lines that are blank or comments.
-            for i in range(7):
-                try:
-                    line[i] = line[i].split("#")[0]  # Strip out end-of-line comments.
-                except IndexError:
-                    continue
-
-                if i == 0 and "--" in line[0]:
-                    key = line[0].strip('--')
-                    key_value = line[1]
-                    if "Target_" in key or "PositiveControl_" in key:
-                        try:
-                            key_value = (line[1], line[2], line[3])
-                        except IndexError:
-                            pass
-                    options_dictionary[key] = key_value
-                elif "--" not in line[0] and int(line[0]) < 12:
-                    sample_key = line[0], line[1]
-                    tmp_line.append(line[i])
-            if sample_key:
-                sample_dictionary[sample_key] = tmp_line
-
-    args = SimpleNamespace(**options_dictionary)
+    sample_parameters, args = Utilities(parameters).parse_sample_template()
 
     # We have limited space for the run_label.  To make sure the label is unique,
     # I use the unix timestamp for the run_date.
@@ -119,36 +79,398 @@ def add_parameters(parameters: protocol_api.Parameters):
     )
 
 
+def select_p300_pipette(protocol, left_pipette, right_pipette):
+    """
+    Selects the p300 pipette based on the protocol parameters.
+
+    :param protocol: The protocol context.
+    :param left_pipette: The left pipette object.
+    :param right_pipette: The right pipette object.
+    :return: The selected p300 pipette.
+    """
+    if protocol.params.left_pipette == "p300_single_gen2":
+        return left_pipette
+    else:
+        return right_pipette
+
+
 def run(protocol: protocol_api.ProtocolContext):
 
+    cold_plate = False
     protocol.comment(protocol.params.run_label)
     protocol.set_rail_lights(True)
 
+    """
+    Parse the parameter file and initialize the protocol.
+    """
     #Parse the parameter file into an object.
     utility = Utilities(protocol)
     sample_parameters, args = utility.parse_sample_template()
+    sample_wells = list(sample_parameters.keys())
 
-    utility.labware_parsing()
+    # Keys for labware dictionary are the slot numbers.
+    labware = utility.labware_parsing()
 
+    # Tip racks are lists.
     left_tipracks, right_tipracks = utility.tipracks
-    labware, slot_dict = utility.deck_layout
 
-    # Pipettes
+    # Initialize Pipettes and Load Tipboxes
     left_pipette = protocol.load_instrument(protocol.params.left_pipette, 'left', tip_racks=left_tipracks)
     right_pipette = protocol.load_instrument(protocol.params.right_pipette, 'right', tip_racks=right_tipracks)
 
-    # Set the location of the first tip in the tipbox.
+    # Set the location of the first tip in the tipboxes.
     with suppress(IndexError):
         left_pipette.starting_tip = left_tipracks[0].wells_by_name()[args.LeftPipetteFirstTip.upper()]
     with suppress(IndexError):
         right_pipette.starting_tip = right_tipracks[0].wells_by_name()[args.RightPipetteFirstTip.upper()]
 
+    # Make sure we know which pipette is which.  This protocol uses the p300 pipette only.
+    p300_pipette = select_p300_pipette(protocol, left_pipette, right_pipette)
+
     # Turn off rail lights for actual run.
     if not protocol.is_simulating():
         protocol.set_rail_lights(False)
 
-    ToolBox.debug_messenger(args)
-    exit("Dragons")
+
+
+    """
+    A1 of the Omni Stainer is always the shutter well.  Not sure if this is correct.  Parhelia code uses D1, D2, D3.
+    D2 to D3 is open.  D2 to D1 is close.  Must be some slack in this movement.  If shutter is at D3, how can the 
+    pipette go to D2 and move to D1?  A1 appears to not be used.
+    Sample wells are A2, A3, A4, A5, B1, B2, B3, B4, C1, C2, C3, and C4.
+    """
+
+
+    # Find Omni Stainer, check if it is on the Cold Plate, initialize Cold Plate temperature
+    for k in labware:
+        key = str(k)
+        deckstuff = labware[key]
+        if "Thermal Sheath" in str(deckstuff):
+            protocol.comment("Omni Stainer is Using Cold Plate")
+            cold_plate = True
+            omnistainer = deckstuff
+            omnistainer_slot = key
+            temp_mod = ColdPlateSlimDriver(protocol, testmode=utility.to_bool(args.TestMode))
+            protocol.comment("Cold Plate Temperature Set to {} C".format(args.RunTemperature))
+            temp_mod.set_temp(int(args.RunTemperature))
+            protocol.comment("Opening Cold Plate Shutter")
+            move_shutter(protocol, p300_pipette, omnistainer, move_open=True)
+
+    # Add Fixative
+    utility.distribute_reagents(
+        p300_pipette,
+        aspirate_vol=220,
+        dispense_vol=int(args.FixationVolume),
+        source_slot=args.BufferReservoirSlot,
+        source_well=args.FixativeWell,
+        destination_wells=sample_wells,
+        )
+    protocol.comment("Fixing Samples for {} minutes".format(args.FixationTime))
+    protocol.delay(minutes=int(args.FixationTime), msg="Fixing Samples for {} minutes".format(args.FixationTime))
+
+    # Permeabilize Samples
+    protocol.comment("Permeabilizing Samples with {} uL buffer".format(args.PermeablizingBufferVolume))
+    utility.distribute_reagents(
+        p300_pipette,
+        aspirate_vol=220,
+        dispense_vol=int(args.PermeablizingBufferVolume),
+        source_slot=args.BufferReservoirSlot,
+        source_well=args.PermeablizingBufferWell,
+        destination_wells=sample_wells,
+        )
+
+    protocol.comment("Permeabilize Samples for {} minutes".format(args.FixationTime))
+    protocol.delay(minutes=int(args.FixationTime), msg="Permeabilize Samples for {} minutes".format(args.FixationTime))
+
+    # Wash Samples
+    protocol.comment("Washing Samples with {} uL buffer".format(args.WashVolume))
+    utility.distribute_reagents(
+        p300_pipette,
+        aspirate_vol=300,
+        dispense_vol=int(args.WashVolume),
+        source_slot=args.BufferReservoirSlot,
+        source_well=args.WashBufferWell,
+        destination_wells=sample_wells,
+        )
+
+    # Block Samples
+    protocol.comment("Blocking Samples with {} uL buffer".format(args.BlockingBufferVolume))
+    utility.distribute_reagents(
+        p300_pipette,
+        aspirate_vol=300,
+        dispense_vol=int(args.BlockingBufferVolume),
+        source_slot=args.BufferReservoirSlot,
+        source_well=args.BlockingBufferWell,
+        destination_wells=sample_wells,
+        )
+    protocol.comment("Blocking Samples for {} minutes".format(args.BlockingTime))
+    protocol.delay(minutes=int(args.BlockingTime), msg="Blocking Samples for {} minutes".format(args.BlockingTime))
+
+    # Add antibody mix and incubate
+    protocol.comment("Adding antibody to Samples")
+    utility.distribute_reagents(
+        p300_pipette,
+        aspirate_vol=300,
+        dispense_vol=int(args.AntibodyVolume),
+        source_slot=args.BufferReservoirSlot,
+        source_well=args.AntibodyWell,
+        destination_wells=sample_wells,
+        )
+    protocol.comment("Incubate Samples with antibody for {} minutes".format(args.AntibodyTime))
+    protocol.delay(minutes=int(args.AntibodyTime), msg="Incubate Samples with antibody for {} minutes".format(args.AntibodyTime))
+
+    # Final Wash Samples
+    protocol.comment("Washing Samples with {} uL buffer".format(args.WashVolume))
+    for i in int(args.WashRepeat):
+        utility.distribute_reagents(
+            p300_pipette,
+            aspirate_vol=300,
+            dispense_vol=int(args.WashVolume),
+            source_slot=args.BufferReservoirSlot,
+            source_well=args.WashBufferWell,
+            destination_wells=sample_wells,
+        )
+        protocol.comment("Antibody Wash Repeat {} of {}".format(i+1, args.WashRepeat))
+        protocol.delay(minutes=int(args.WashDelay), msg="Washing Samples for {} minutes".format(args.WashDelay))
+
+
+    #  wellslist = list(omnistainer.wells_by_name().keys())
+
+    # If we are using the Cold Plate, change the temperature and hold when the protocol is complete.
+    if cold_plate:
+        protocol.comment("Closing Cold Plate Shutter")
+        move_shutter(protocol, p300_pipette, omnistainer, move_open=False)
+        temp_mod.set_temp(int(args.HoldTemperature))
+        protocol.pause("Program Complete. Holding Samples at {} C.".format(args.HoldTemperature))
+        temp_mod.temp_off()
+
+
+def move_shutter(
+        protocol,
+        pipette,
+        covered_lbwr,
+        move_open):
+
+    use_tip = False
+    keep_tip = False
+    rate = 1
+    repeats = 2
+    top_offset = -12
+
+    if move_open:
+        protocol.comment("opening the shutter")
+    else:
+        protocol.comment("closing the shutter")
+
+    well1 = covered_lbwr.wells()[len(covered_lbwr.wells()) - 2]
+    well2 = covered_lbwr.wells()[len(covered_lbwr.wells()) - (1 if move_open else 3)]
+
+    if use_tip:
+        if not pipette.has_tip:
+            pipette.pick_up_tip()
+        loc1 = well1.bottom(0)
+        loc2 = well2.bottom(0)
+    else:
+        if pipette.has_tip:
+            pipette.drop_tip()
+        loc1 = well1.top(top_offset)
+        loc2 = well2.top(top_offset)
+
+    pipette.move_to(loc1)
+
+    speed = pipette.default_speed
+
+    pipette.default_speed = speed*rate
+
+    for i in range(repeats):
+        for l in [loc1, loc2]:
+            pipette.move_to(l, force_direct=True)
+
+    pipette.default_speed = speed
+
+    if use_tip and not keep_tip:
+        pipette.drop_tip()
+
+
+class ColdPlateSlimDriver:
+    def __init__(
+            self,
+            protocol_context,
+            testmode,
+            temp_mode_number=0,
+            max_temp_lag=0,
+            heating_rate_deg_per_min=100,
+            cooling_rate_deg_per_min=100,
+    ):
+        self.testmode = testmode
+        self.simulation = protocol_context.is_simulating()
+        self.serial_number = "29517"
+        self.device_name = "/dev/ttyUSB" + str(temp_mode_number)
+        self.baudrate = 9600
+        self.bytesize = serial.EIGHTBITS
+        self.parity = serial.PARITY_NONE
+        self.stopbits = serial.STOPBITS_ONE
+        self.read_timeout = 2
+        self.write_timeout = 2
+        self.height = 45
+
+        self.temp = 20
+        self.max_temp_lag = max_temp_lag
+        self.heating_rate_deg_per_amin = heating_rate_deg_per_min
+        self.cooling_rate_deg_per_min = cooling_rate_deg_per_min
+        self.protocol = protocol_context
+
+        # check context, skip if simulating Linux
+        if self.simulation:
+            print("simulation detected")
+            print("Initializing in the dummy mode")
+            self.serial_object = None
+            self.max_temp_lag = 0
+            self.heating_rate_deg_per_min = 1000
+            self.cooling_rate_deg_per_min = 1000
+        else:
+            print("execution mode")
+            print("Initializing in the real deal mode")
+            self.serial_object = serial.Serial(
+                port=self.device_name,
+                baudrate=self.baudrate,
+                bytesize=self.bytesize,
+                parity=self.parity,
+                stopbits=self.stopbits,
+                timeout=self.read_timeout,
+                write_timeout=self.write_timeout,
+            )
+
+    @property
+    def temperature(self):
+        return self.get_temp()
+
+    def _reset_buffers(self):
+        """
+        Worker function
+        """
+        if self.serial_object is None:
+            return
+        self.serial_object.reset_input_buffer()
+        self.serial_object.reset_output_buffer()
+
+    def _read_response(self):
+        """
+        Worker function
+        """
+        if self.serial_object is None:
+            return "dummy response"
+
+        output_lines = self.serial_object.readlines()
+        output_string = "".join(l.decode("utf-8") for l in output_lines)
+        return output_string
+
+    def _send_command(self, my_command):
+        """
+        Worker function
+        """
+        SERIAL_ACK = "\r\n"
+
+        command = my_command
+        command += SERIAL_ACK
+
+        if self.serial_object is None:
+            print("sending dummy command: " + my_command)
+            return
+
+        self.serial_object.write(command.encode())
+        self.serial_object.flush()
+        return self._read_response()
+
+    def get_info(self):
+        if self.serial_object is None:
+            return "dummy info"
+        return self._send_command("info")
+
+    def get_temp(self):
+        if self.serial_object is None:
+            return self.temp
+        t = self._send_command("getTempActual")
+        return float(t)
+
+    def set_temp(self, my_temp):
+        if self.serial_object is None:
+            self.temp = my_temp
+            return
+        temp = float(my_temp) * 10
+        temp = int(temp)
+        self._send_command(f"setTempTarget{temp:03}")
+        self._send_command("tempOn")
+
+    def set_temperature(self, target_temp):
+        self.set_temp_andWait(target_temp)
+
+    def time_to_reach_sample_temp(self, delta_temp):
+        x = delta_temp
+        if(x>0):
+            time = 0.364 + 0.559*x -0.0315*x**2 + 1.29E-03*x**3 -2.46E-05*x**4 + 2.21E-07*x**5 -7.09E-10*x**6
+        else:
+            time = -0.1 -0.329*x -0.00413*x**2 -0.0000569*x**3 + 0.0000000223*x**4
+        return time
+
+    def quick_temp(self, temp_target, overshot = 10, undershot=3):
+        start_temp = self.get_temp()
+        delta_temp = temp_target - start_temp
+
+        if delta_temp > 0:
+            overshot_temp = min(temp_target + overshot, 99.9)
+            undershot_temp = delta_temp - undershot
+        else:
+            overshot_temp = max(temp_target - overshot, -10)
+            undershot_temp = delta_temp + undershot
+
+        delay_min = self.time_to_reach_sample_temp(undershot_temp)
+
+        self.set_temp(overshot_temp)
+        if self.testmode:
+            delay_min = 0.1
+        self.protocol.delay(minutes=delay_min, msg="quick_temp from " + str(start_temp) + " to " + str(temp_target))
+        self.set_temp(temp_target)
+
+    def set_temp_andWait(self, target_temp, timeout_min=30, tolerance=0.5):
+        interval_sec = 10
+        SEC_IN_MIN = 60
+
+        curr_temp = self.get_temp()
+        self.protocol.comment(
+            f"Setting temperature. Current temp: {curr_temp}\nTarget temp: {target_temp}"
+        )
+
+        self.set_temp(target_temp)
+
+        time_elapsed = 0
+
+        while abs(self.get_temp() - target_temp) > tolerance:
+            self.protocol.comment(
+                f"Waiting for temp to reach target: {target_temp}, actual temp: {self.get_temp()}"
+            )
+            if not self.protocol.is_simulating():  # Skip delay during simulation
+                time.sleep(interval_sec)
+            time_elapsed += interval_sec
+            if time_elapsed > timeout_min * SEC_IN_MIN:
+                raise Exception("Temperature timeout")
+
+        return target_temp
+
+    def temp_off(self):
+        if self.serial_object is None:
+            self.temp = 25
+        else:
+            self._send_command("tempOff")
+
+    def deactivate(self):
+        self.temp_off()
+
+    def __del__(self):
+        self.temp_off()
+        if self.serial_object:
+            self.serial_object.close()
+
 
 class Utilities:
     def __init__(self, protocol):
@@ -415,7 +737,16 @@ class Utilities:
 
         return water_aspirated
 
-    def distribute_reagents(self, pipette, destination_wells, dispense_vol):
+    def distribute_reagents(
+            self,
+            pipette,
+            aspirate_vol=None,
+            dispense_vol=None,
+            source_well=None,
+            source_slot=None,
+            destination_wells=None,
+            ):
+
         """
         Dispense reagents using a custom distribute function.
         @param pipette:
@@ -426,8 +757,6 @@ class Utilities:
         # ToDo: This needs work.
         p20_default_rate = 7.50
         p300_default_rate = 75.0
-        #  p300_default_rate = 92.86
-        # p20 = False
         source_well = self._labware_dict[self.args.ReagentSlot][self.args.WaterResWell]
 
         p20_tips = False
@@ -454,7 +783,7 @@ class Utilities:
         elif p200_tips:
             max_tip_vol = 195.0
         elif p300_tips:
-            max_tip_vol = 295.0
+            max_tip_vol = 300.0
 
         if "P300 Single-Channel GEN2" in str(pipette):
             # print("Distributing Water With P300 Single-Channel GEN2")
@@ -529,6 +858,41 @@ class Utilities:
         pipette.flow_rate.dispense = default_rate
         pipette.flow_rate.blow_out = default_rate
 
+    def move_shutter(self, pipette, covered_lbwr, keep_tip, use_tip, rate, repeats, top_offset, move_open):
+        if move_open:
+            self.protocol.comment("opening the shutter")
+        else:
+            self.protocol.comment("closing the shutter")
+
+        well1 = covered_lbwr.wells()[len(covered_lbwr.wells()) - 2]
+        well2 = covered_lbwr.wells()[len(covered_lbwr.wells()) - (1 if move_open else 3)]
+
+        if use_tip:
+            if not pipette.has_tip:
+                pipette.pick_up_tip()
+            loc1 = well1.bottom(0)
+            loc2 = well2.bottom(0)
+        else:
+            if pipette.has_tip:
+                pipette.drop_tip()
+            loc1 = well1.top(top_offset)
+            loc2 = well2.top(top_offset)
+
+        pipette.move_to(loc1)
+
+        speed = pipette.default_speed
+
+        pipette.default_speed = speed * rate
+
+        for i in range(repeats):
+            for l in [loc1, loc2]:
+                pipette.move_to(l, force_direct=True)
+
+        pipette.default_speed = speed
+
+        if use_tip and not keep_tip:
+            pipette.drop_tip()
+
     @ property
     def tipracks(self):
         return self._left_tiprack_list, self._right_tiprack_list
@@ -538,17 +902,22 @@ class Utilities:
         return self._labware_dict, self._slot_dict
 
     def labware_parsing(self):
+        """
+        Load labware from the deck into a dictionary using the slot numbers as keys.
+        :return:
+        """
         for i in range(11):
             labware = getattr(self.args, "{}".format(self.slot_list[i]))
 
             if labware:
-                self._slot_dict[str(i + 1)] = labware
-                self._labware_dict[str(i + 1)] = self.protocol.load_labware(labware, str(i + 1))
+                self._slot_dict[self.slot_list[i][4:]] = labware
+                self._labware_dict[self.slot_list[i][4:]] = self.protocol.load_labware(labware, self.slot_list[i][4:])
 
                 if labware in self.tipbox_dict[self.protocol.params.left_pipette]:
-                    self._left_tiprack_list.append(self._labware_dict[str(i + 1)])
+                    self._left_tiprack_list.append(self._labware_dict[self.slot_list[i][4:]])
                 elif labware in self.tipbox_dict[self.protocol.params.right_pipette]:
-                    self._right_tiprack_list.append(self._labware_dict[str(i + 1)])
+                    self._right_tiprack_list.append(self._labware_dict[self.slot_list[i][4:]])
+        return self._labware_dict
 
     def plate_layout(self, slot):
         """
@@ -610,7 +979,7 @@ class Utilities:
             sample_key = ""
             if col_count > 0 and "#" not in line[0] and len(line[0].split("#")[0]) > 0:
                 # Skip any lines that are blank or comments.
-                for i in range(7):
+                for i in range(5):
                     try:
                         line[i] = line[i].split("#")[0]  # Strip out end-of-line comments.
                     except IndexError:
@@ -621,7 +990,7 @@ class Utilities:
                         key_value = line[1]
 
                         # ToDo:  This needs to be refactored to use a more robust method of parsing command line options.
-                        if options_dictionary["Template"] != " Illumina_Dual_Indexing" and "Target_" in key or "PositiveControl_" in key:
+                        if options_dictionary["Template"] != "Target_" in key or "PositiveControl_" in key:
                             try:
                                 key_value = (line[1], line[2], line[3])
                             except IndexError:
@@ -629,9 +998,11 @@ class Utilities:
                             options_dictionary[key] = key_value
 
                         options_dictionary[key] = key_value
-                    elif "--" not in line[0] and int(line[0]) < 12:
-                        sample_key = line[0], line[1]
+                    elif "--" not in line[0] :
+                        # Sample key is the well
+                        sample_key = line[0]
                         tmp_line.append(line[i])
+
                 if sample_key:
                     self.sample_dictionary[sample_key] = tmp_line
 

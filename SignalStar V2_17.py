@@ -417,7 +417,6 @@ def mix(pipette, sourceSolutionWell, volume, num_repeats):
     pipette.drop_tip()
 
 
-
 def moveShutter(protocol, pipette, covered_lbwr, keep_tip, use_tip, rate, repeats, top_offset, move_open):
     if move_open:
         protocol.comment("opening the shutter")
@@ -452,6 +451,7 @@ def moveShutter(protocol, pipette, covered_lbwr, keep_tip, use_tip, rate, repeat
 
     if use_tip and not keep_tip:
         pipette.drop_tip()
+
 
 def openShutter(protocol, pipette, covered_lbwr, keep_tip=False, use_tip=False, rate=1, repeats=2, top_offset=-12):
     moveShutter(protocol, pipette, covered_lbwr, keep_tip, use_tip, rate, repeats, top_offset, move_open=True)
@@ -834,8 +834,6 @@ def add_parameters(parameters):
 testmode = False
 
 
-
-
 def run(protocol: protocol_api.ProtocolContext):
     #############EXTRACTING RUNTIME VARIABLES################################
 
@@ -845,10 +843,8 @@ def run(protocol: protocol_api.ProtocolContext):
     num_samples = protocol.params.num_samples
     wash_volume = protocol.params.wash_volume
     ab_volume = protocol.params.ab_volume
-    wash_incubation = int(
-        protocol.params.wash_incubation)  # Ensure integer
-    DAPI_dispense_repeats = int(
-        protocol.params.DAPI_dispense_repeats)  # Ensure integer
+    wash_incubation = int(protocol.params.wash_incubation)  # Ensure integer
+    DAPI_dispense_repeats = int(protocol.params.DAPI_dispense_repeats)  # Ensure integer
     room_temp = protocol.params.room_temp
     storage_mode = protocol.params.storage_mode
     # testmode = protocol.params.testmode
