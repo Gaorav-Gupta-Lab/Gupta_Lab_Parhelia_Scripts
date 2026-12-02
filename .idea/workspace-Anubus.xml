@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="ALL" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="6e8b940d-81cc-4ad5-8aa4-4143a8f4cebb" name="Changes" comment="" />
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.0" />
+      <entry key="MS500" value="1.0000161288175868" />
+      <entry key="S2" value="1.0646023499199415" />
+      <entry key="S5" value="1.4079448008483433" />
+      <entry key="S10" value="1.9669845852404686" />
+      <entry key="S30" value="3.7389156033274342" />
+      <entry key="S60" value="5.960528363042682" />
+      <entry key="M2" value="9.496566856274237" />
+      <entry key="M5" value="17.69799597930374" />
+      <entry key="M10" value="28.515181062903327" />
+      <entry key="M15" value="37.31115026085602" />
+      <entry key="M30" value="55.3102100248074" />
+      <entry key="H1" value="72.3856369588288" />
+      <entry key="H2" value="85.95152825640331" />
+      <entry key="H4" value="112.95188432433038" />
+      <entry key="D1" value="455.860197877019" />
+      <entry key="W1" value="728.7652320701477" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="0.0" />
+      <entry key="S2" value="0.0" />
+      <entry key="S5" value="4.98034237089305E-158" />
+      <entry key="S10" value="2.23708287180726E-79" />
+      <entry key="S30" value="7.308279226878456E-27" />
+      <entry key="S60" value="1.3117920183645862E-13" />
+      <entry key="M2" value="6.718206195374629E-7" />
+      <entry key="M5" value="0.008668427484313063" />
+      <entry key="M10" value="0.22062939742973067" />
+      <entry key="M15" value="0.658103632981549" />
+      <entry key="M30" value="1.9787126114191906" />
+      <entry key="H1" value="3.442482286289963" />
+      <entry key="H2" value="4.641276119173758" />
+      <entry key="H4" value="6.730791147958723" />
+      <entry key="D1" value="27.889769959139684" />
+      <entry key="W1" value="43.418400147398124" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.9265880618903709" />
+      <entry key="MS500" value="0.98488232762558" />
+      <entry key="S2" value="1.0603434632381756" />
+      <entry key="S5" value="1.4008804947790907" />
+      <entry key="S10" value="1.9555338831561588" />
+      <entry key="S30" value="3.7194512593561266" />
+      <entry key="S60" value="5.924181532190857" />
+      <entry key="M2" value="9.450254457269232" />
+      <entry key="M5" value="17.670548646307193" />
+      <entry key="M10" value="28.71006353224207" />
+      <entry key="M15" value="37.94714306177999" />
+      <entry key="M30" value="57.27148833377487" />
+      <entry key="H1" value="75.81589186058854" />
+      <entry key="H2" value="90.58522517828924" />
+      <entry key="H4" value="119.67765251307755" />
+      <entry key="D1" value="483.7471211284027" />
+      <entry key="W1" value="772.183021085851" />
+    </decayedShown>
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 5,
+  &quot;fromUser&quot;: false
+}</component>
+  <component name="ProjectId" id="3MhffmiNsDVQKA78FRYj6FdYkUP" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ASKED_SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;Python.Simulate.executor&quot;: &quot;Run&quot;,
+    &quot;Python.labware_definition.executor&quot;: &quot;Run&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;ignore.virus.scanning.warn.message&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.jshint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.jshint&quot;: &quot;&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;python.packages.toolwindow.project.migrated.to.right.top.v2&quot;: &quot;true&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;com.intellij.pycharm.community.ide.impl.configuration.interpreter.PyWorkspaceStructureConfigurable&quot;
+  }
+}</component>
+  <component name="RunManager">
+    <configuration name="Simulate" type="PythonConfigurationType" factoryName="Python">
+      <module name="Gupta_Lab_Parhelia_Scripts" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <envs>
+        <env name="PYTHONUNBUFFERED" value="1" />
+      </envs>
+      <option name="SDK_HOME" value="" />
+      <option name="SDK_NAME" value="~\OneDrive - University of North Carolina at Chapel Hill\Projects\Programs\Gupta_Lab_Parhelia_Scripts\.venv" />
+      <option name="WORKING_DIRECTORY" value="C:\Users\g2che\OneDrive - University of North Carolina at Chapel Hill\Projects\Programs\Gupta_Lab_Parhelia_Scripts" />
+      <option name="IS_MODULE_SDK" value="false" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <EXTENSION ID="PythonCoverageRunConfigurationExtension" runner="coverage.py" />
+      <option name="RUN_TOOL" value="" />
+      <option name="RUN_AS_SCRIPT" value="false" />
+      <option name="SCRIPT_NAME" value="$PROJECT_DIR$/Simulate.py" />
+      <option name="PARAMETERS" value="" />
+      <option name="SHOW_COMMAND_LINE" value="false" />
+      <option name="EMULATE_TERMINAL" value="false" />
+      <option name="MODULE_MODE" value="false" />
+      <option name="REDIRECT_INPUT" value="false" />
+      <option name="INPUT_FILE" value="" />
+      <method v="2" />
+    </configuration>
+  </component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-js-predefined-d6986cc7102b-56aff7b04f6f-JavaScript-PY-263.7307.351" />
+        <option value="bundled-python-sdk-342d7f33e45b-e0583fc556d1-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-263.7307.351" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="6e8b940d-81cc-4ad5-8aa4-4143a8f4cebb" name="Changes" comment="" />
+      <created>1795807825318</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1795807825318</updated>
+      <workItem from="1795807826345" duration="22989000" />
+      <workItem from="1795886597613" duration="27844000" />
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="com.intellij.coverage.CoverageDataManagerImpl">
+    <SUITE FILE_PATH="coverage/Gupta_Lab_Parhelia_Scripts$labware_definition.coverage" NAME="labware_definition Coverage Results" MODIFIED="1795817485456" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/.venv/Lib/site-packages/opentrons_shared_data/labware" />
+    <SUITE FILE_PATH="coverage/Gupta_Lab_Parhelia_Scripts$Simulate.coverage" NAME="Simulate Coverage Results" MODIFIED="1795970683481" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="C:\Users\g2che\OneDrive - University of North Carolina at Chapel Hill\Projects\Programs\Gupta_Lab_Parhelia_Scripts" />
+  </component>
+</project>
