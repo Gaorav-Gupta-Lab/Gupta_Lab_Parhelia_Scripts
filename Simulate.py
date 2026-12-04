@@ -23,9 +23,6 @@ if __name__ == "__main__":
     i = 1
     t = format_runlog(run_log).split("\n")
 
-    #outstring = "Opentrons OT-2 Steps for {}.\nDate:  {}\nProgram File: PCR.py\n\nStep\tCommand\n" \
-    #    .format(metadata['protocolName'], run_date)
-
     outstring = "Opentrons OT-2 Steps for {}.\nDate:  {}\nProgram File: ImmunoFluorescence.py\n\nStep\tCommand\n" \
         .format(metadata['protocolName'], run_date)
 

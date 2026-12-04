@@ -19,11 +19,12 @@ import math
 import datetime
 import csv
 import os
+import platform
 # import Tool_Box as ToolBox
 
 # metadata
 metadata = {
-    'protocolName': 'ImmunoFluorescence v0.1.0',
+    'protocolName': 'ImmunoFluorescence v0.2.0',
     'author': 'Dennis Simpson <dennis@email.unc.edu>',
     'description': 'Run a Parhelia Omni Stainer Protocol'
     }
@@ -105,7 +106,34 @@ def run(protocol: protocol_api.ProtocolContext):
     #Parse the parameter file into an object.
     utility = Utilities(protocol)
     sample_parameters, args = utility.parse_sample_template()
-    sample_wells = list(sample_parameters.keys())
+
+    # Create dictionary to store liquid volume information
+    liquid_dict = {}
+    for i in range(1, 11):
+        slot = str(i)
+        for row in ["A", "B", "C", "D"]:
+            for col in range(1, 6):
+                well = row+str(col)
+                liquid_dict[slot, well] = ["", 0, 0]
+
+    liquid_dict[args.BufferReservoirSlot, args.FixativeSourceWell] = ["Fixative", int(args.FixativeWellVolume),0]
+    liquid_dict[args.BufferReservoirSlot, args.PermeabilizingBufferWell] = ["Permeabilizing Buffer", int(args.PermeabilizingBufferWellVolume), 0]
+    liquid_dict[args.BufferReservoirSlot, args.WashBufferWell] = ["Wash Buffer", int(args.WashBufferWellVolume), 0]
+
+    """ Get everything sorted"""
+    sample_wells = []
+    primary_antibody_wells = []
+    secondary_antibody_wells = []
+    for sample_well, sample in sample_parameters.items():
+        sample_wells.append(sample_well)
+        primary_antibody_target, secondary_antibody_target = sample[2].split(',')
+        primary_antibody_info = getattr(args, "Target_{}".format(primary_antibody_target), "")
+        secondary_antibody_info= getattr(args, "Target_{}".format(secondary_antibody_target), "")
+        primary_antibody_wells.append(primary_antibody_info[1])
+        secondary_antibody_wells.append(secondary_antibody_info[1])
+
+        liquid_dict[args.AntibodySourceSlot, primary_antibody_info[1]] = [primary_antibody_info[0], int(float(primary_antibody_info[2])), 0]
+        liquid_dict[args.AntibodySourceSlot, secondary_antibody_info[1]] = [secondary_antibody_info[0], int(float(secondary_antibody_info[2])), 0]
 
     # Keys for labware dictionary are the slot numbers.
     labware = utility.labware_parsing()
@@ -130,8 +158,6 @@ def run(protocol: protocol_api.ProtocolContext):
     if not protocol.is_simulating():
         protocol.set_rail_lights(False)
 
-
-
     """
     A1 of the Omni Stainer is always the shutter well.  Not sure if this is correct.  Parhelia code uses D1, D2, D3.
     D2 to D3 is open.  D2 to D1 is close.  Must be some slack in this movement.  If shutter is at D3, how can the 
@@ -155,129 +181,147 @@ def run(protocol: protocol_api.ProtocolContext):
             protocol.comment("Opening Cold Plate Shutter")
             move_shutter(protocol, p300_pipette, omnistainer, move_open=True)
 
-
-    # Add Fixative
-    protocol.comment("Fixing Samples for {} minutes".format(args.FixationTime))
-
-    args.FixativeWellVolume = utility.distribute_reagents(
-        step_name="Fixing Samples",
+    # Step 1
+    protocol.comment("{} for {} minutes".format(args.Step1, args.FixationTime))
+    source_wells = [args.FixativeSourceWell]*len(sample_wells)
+    liquid_dict = utility.distribute_reagents(
+        step_name=args.Step1,
         pipette=p300_pipette,
-        volume_in_reservoir=int(args.FixativeWellVolume),
+        new_tip=False,
+        volume_in_reservoir=liquid_dict,
         dispense_vol=int(args.FixativeDispenseVolume),
         source_slot=args.BufferReservoirSlot,
-        source_well=args.FixativeSourceWell,
+        source_wells=source_wells,
         destination_slot=omnistainer_slot,
         destination_wells=sample_wells,
         reagent_incubation_time=int(args.FixationTime),
         step_repeats=None
         )
 
-    # Permeabilize Samples
-    protocol.comment("Permeabilizing Samples with {} uL buffer".format(args.PermeabilizingBufferDispenseVolume))
-    args.PermeabilizingBufferWellVolume = utility.distribute_reagents(
-        step_name="Permeabilize Samples",
+    # Step 2
+    protocol.comment("{} with {} uL buffer".format(args.Step2, args.PermeabilizingBufferDispenseVolume))
+    source_wells = [args.PermeabilizingBufferWell] * len(sample_wells)
+    liquid_dict = utility.distribute_reagents(
+        step_name=args.Step2,
         pipette=p300_pipette,
-        volume_in_reservoir=int(args.PermeabilizingBufferWellVolume),
+        new_tip=True,
+        volume_in_reservoir=liquid_dict,
         dispense_vol=int(args.PermeabilizingBufferDispenseVolume),
         source_slot=args.BufferReservoirSlot,
-        source_well=args.PermeabilizingBufferWell,
+        source_wells=source_wells,
         destination_slot=omnistainer_slot,
         destination_wells=sample_wells,
         reagent_incubation_time=int(args.PermeabilizingBufferIncubationTime),
         step_repeats=None
         )
 
-
-    # Wash Samples
-    protocol.comment("Washing Samples with {} uL buffer".format(args.WashBufferDispenseVolume))
-    args.WashBufferWellVolume = utility.distribute_reagents(
-        step_name="Wash Samples",
+    # Step 3
+    protocol.comment("{} Samples with {} uL buffer".format(args.Step3, args.WashBufferDispenseVolume))
+    source_wells = [args.WashBufferWell] * len(sample_wells)
+    liquid_dict = utility.distribute_reagents(
+        step_name=args.Step3,
         pipette=p300_pipette,
-        volume_in_reservoir=int(args.WashBufferWellVolume),
+        new_tip=False,
+        volume_in_reservoir=liquid_dict,
         dispense_vol=int(args.WashBufferDispenseVolume),
         source_slot=args.BufferReservoirSlot,
-        source_well=args.WashBufferWell,
+        source_wells=source_wells,
         destination_slot=omnistainer_slot,
         destination_wells=sample_wells,
         reagent_incubation_time=None,
         step_repeats=None
         )
 
-    # Block Samples
-    protocol.comment("Blocking Samples with {} uL buffer".format(args.BlockingBufferDispenseVolume))
-    args.BlockingBufferWellVolume = utility.distribute_reagents(
-        step_name="Blocking Samples",
+    # Step 4
+    protocol.comment("{} with {} uL buffer".format(args.Step4, args.BlockingBufferDispenseVolume))
+    source_wells = [args.BlockingBufferWell] * len(sample_wells)
+    liquid_dict = utility.distribute_reagents(
+        step_name=args.Step4,
         pipette=p300_pipette,
-        volume_in_reservoir=int(args.BlockingBufferWellVolume),
+        new_tip=False,
+        volume_in_reservoir=liquid_dict,
         dispense_vol=int(args.BlockingBufferDispenseVolume),
         source_slot=args.BufferReservoirSlot,
-        source_well=args.BlockingBufferWell,
+        source_wells=source_wells,
         destination_slot=omnistainer_slot,
         destination_wells=sample_wells,
         reagent_incubation_time=int(args.BlockingBufferIncubationTime),
         step_repeats=None
         )
 
-    # Add primary antibody mix and incubate
-    protocol.comment("Adding Primary Antibody to Samples")
-    args.PrimaryAntibodyWellVolume = utility.distribute_reagents(
-        step_name="Primary Antibody Incubation",
+    # Step 5
+    protocol.comment("{}".format(args.Step5))
+    liquid_dict = utility.distribute_reagents(
+        step_name=args.Step5,
         pipette=p300_pipette,
-        volume_in_reservoir=int(args.PrimaryAntibodyWellVolume),
+        new_tip=True,
+        volume_in_reservoir=liquid_dict,
         dispense_vol=int(args.AntibodyDispenseVolume),
         source_slot=args.AntibodySourceSlot,
-        source_well=args.PrimaryAntibodyWell,
+        source_wells=primary_antibody_wells,
         destination_slot=omnistainer_slot,
         destination_wells=sample_wells,
         reagent_incubation_time=int(args.AntibodyIncubationTime),
         step_repeats=None
         )
 
-    # Primary Antibody Wash
-    protocol.comment("Washing Samples with {} uL buffer".format(args.WashBufferDispenseVolume))
-    args.WashBufferWellVolume = utility.distribute_reagents(
-        step_name="Primary Antibody Wash",
+    # Step 6
+    protocol.comment("{} with {} uL buffer".format(args.Step6, args.WashBufferDispenseVolume))
+    source_wells = [args.WashBufferWell] * len(sample_wells)
+    liquid_dict = utility.distribute_reagents(
+        step_name=args.Step6,
         pipette=p300_pipette,
-        volume_in_reservoir=int(args.WashBufferWellVolume),
+        new_tip=False,
+        volume_in_reservoir=liquid_dict,
         dispense_vol=int(args.WashBufferDispenseVolume),
         source_slot=args.BufferReservoirSlot,
-        source_well=args.WashBufferWell,
+        source_wells=source_wells,
         destination_slot=omnistainer_slot,
         destination_wells=sample_wells,
         reagent_incubation_time=int(args.AntibodyWashDelay),
         step_repeats=int(args.AntibodyWashRepeat)
     )
 
-    # Add secondary antibody mix and incubate
-    protocol.comment("Adding Secondary Antibody to Samples")
-    args.SecondaryAntibodyWellVolume = utility.distribute_reagents(
-        step_name=" Secondary Antibody Incubation",
+    # Step 7
+    protocol.comment("{}".format(args.Step7))
+    liquid_dict = utility.distribute_reagents(
+        step_name=args.Step7,
         pipette=p300_pipette,
-        volume_in_reservoir=int(args.SecondaryAntibodyWellVolume),
+        new_tip=True,
+        volume_in_reservoir=liquid_dict,
         dispense_vol=int(args.AntibodyDispenseVolume),
         source_slot=args.AntibodySourceSlot,
-        source_well=args.SecondaryAntibodyWell,
+        source_wells=secondary_antibody_wells,
         destination_slot=omnistainer_slot,
         destination_wells=sample_wells,
         reagent_incubation_time=int(args.AntibodyIncubationTime),
         step_repeats=None
         )
 
-    # Secondary Antibody Wash
-    protocol.comment("Washing Samples with {} uL buffer".format(args.WashBufferDispenseVolume))
-    args.WashBufferWellVolume = utility.distribute_reagents(
-        step_name="Secondary Antibody Wash",
+    # Step 8
+    protocol.comment("{} with {} uL buffer".format(args.Step8, args.WashBufferDispenseVolume))
+    source_wells = [args.WashBufferWell] * len(sample_wells)
+    liquid_dict = utility.distribute_reagents(
+        step_name=args.Step8,
         pipette=p300_pipette,
-        volume_in_reservoir=int(args.WashBufferWellVolume),
+        new_tip=False,
+        volume_in_reservoir=liquid_dict,
         dispense_vol=int(args.WashBufferDispenseVolume),
         source_slot=args.BufferReservoirSlot,
-        source_well=args.WashBufferWell,
+        source_wells=source_wells,
         destination_slot=omnistainer_slot,
         destination_wells=sample_wells,
         reagent_incubation_time=int(args.AntibodyWashDelay),
         step_repeats=int(args.AntibodyWashRepeat)
     )
 
+    if protocol.is_simulating() and platform.system() == "Windows":
+        for key, value in liquid_dict.items():
+            if value[0]:
+                reagent_used = value[2]
+                reagent_provided = value[1]
+                reagent_name = value[0]
+                print("{}: Used {} uL of {} uL provided".format(reagent_name, reagent_used, reagent_provided))
 
     # If we are using the Cold Plate, change the temperature and hold when the protocol is complete.
     if cold_plate:
@@ -524,7 +568,8 @@ class Utilities:
         # If not on the OT-2, get temp TSV file location on Windows Computers for simulation
         if not os.path.isfile(tsv_file_path):
             self.on_ot2 = False
-            tsv_file_path = "C:{0}Users{0}{1}{0}Documents{0}TempTSV.tsv".format(os.sep, os.getlogin())
+            # tsv_file_path = "C:{0}Users{0}{1}{0}Documents{0}TempTSV.tsv".format(os.sep, os.getlogin())
+            tsv_file_path = "C:{0}Users{0}{1}{0}Documents{0}Immunofluorescence_Test.tsv".format(os.sep, os.getlogin())
 
         self.parameter_file = tsv_file_path
         self.sample_dictionary = defaultdict(list)
@@ -784,9 +829,10 @@ class Utilities:
             self,
             step_name,
             pipette,
+            new_tip,
             volume_in_reservoir,
             dispense_vol,
-            source_well,
+            source_wells,
             source_slot,
             destination_slot,
             destination_wells,
@@ -796,22 +842,22 @@ class Utilities:
 
         """
         Dispense reagents using a custom distribute function.
+        @param step_name
         @param pipette:
-        @aspirate_vol:
+        @param volume_in_reservoir:
         @param dispense_vol:
-        @source_well:
+        @source_wells:
         @source_slot:
         @param destination_slot:
         @param destination_wells:
+        @param reagent_incubation_time:
+        @param step_repeats
 
         """
 
         # ToDo: This needs work.
         p20_default_rate = 7.50
         p300_default_rate = 75.0
-        print("{} using source slot {}, source well {}".format(step_name, source_slot, source_well))
-
-        source_well = self._labware_dict[source_slot][source_well]
 
         p20_tips = False
         p200_tips = False
@@ -862,54 +908,68 @@ class Utilities:
             pipette.flow_rate.blow_out = 7.0
             disposal_vol = 2.0
 
-        total_vol = 0
-
-        tip_vol = 0.0
-
-        if not pipette.has_tip:
-            pipette.pick_up_tip()
-
         repeat_count = 0
         if not step_repeats:
             step_repeats = 1
 
-        # Trying to keep the tip from being submerged in the source well liquid
+            # Trying to keep the tip from being submerged in the source well liquid
         while repeat_count < step_repeats:
             repeat_count += 1
-            for dest_well in destination_wells:
-                total_vol += dispense_vol
+            for dest_well, source_well in zip(destination_wells, source_wells):
+                if new_tip:
+                    if pipette.has_tip:
+                        pipette.drop_tip()
 
-                # For some reason this value is getting 1e-5 added to it occasionally.  Rounding corrects this.
-                # tip_vol = round(tip_vol, 1)
+                if not pipette.has_tip:
+                    pipette.pick_up_tip()
+                text_well = source_well
+                opentrons_source_well = self._labware_dict[source_slot][source_well]
+                destination_well = self._labware_dict[destination_slot][dest_well]
+
+                print("{} using source slot {}, source well {}".format(step_name, source_slot, source_well))
+
+                volume_in_reservoir[source_slot, source_well][2] += dispense_vol
+
+                # reagent_used += dispense_vol
 
                 # Need to keep the volume in the tips below their max vol while dynamically changing the tip height.
                 #  My hack to get a dispense like function that will keep the same tip
-                if dispense_vol + tip_vol + disposal_vol <= max_tip_vol:
+                if dispense_vol + disposal_vol <= max_tip_vol:
                     # water_res_vol = round(water_res_vol, 1)
-                    # height = self.res_tip_height(volume_in_reservoir, source_well.diameter)
+                    # height = self.res_tip_height(volume_in_reservoir, opentrons_source_well.diameter)
                     aspirated_vol = dispense_vol + disposal_vol
-                    # pipette.aspirate(volume=aspirated_vol, location=source_well.bottom(height))
+                    pipette.aspirate(volume=aspirated_vol, location=opentrons_source_well)
+                    pipette.dispense(volume=dispense_vol, location=destination_well)
 
-                    pipette.aspirate(volume=aspirated_vol, location=source_well)
-                    pipette.dispense(volume=dispense_vol, location=self._labware_dict[destination_slot][dest_well])
-
-                    pipette.blow_out(source_well)
-                    volume_in_reservoir -= dispense_vol
-                    tip_vol = 0.0
+                    pipette.blow_out(opentrons_source_well)
 
             if reagent_incubation_time:
                 msg = "{} for {} minutes".format(step_name, reagent_incubation_time)
                 print(msg)
                 self.protocol.delay(minutes=int(reagent_incubation_time),msg=msg)
 
-
         # Reset flow rates to default values
         pipette.flow_rate.aspirate = default_rate
         pipette.flow_rate.dispense = default_rate
         pipette.flow_rate.blow_out = default_rate
+
+        if pipette.has_tip:
+            pipette.drop_tip()
+
         return volume_in_reservoir
 
-    def move_shutter(self, pipette, covered_lbwr, keep_tip, use_tip, rate, repeats, top_offset, move_open):
+    def move_shutter(
+            self,
+            pipette,
+            covered_lbwr,
+            keep_tip,
+            use_tip,
+            rate,
+            repeats,
+            top_offset,
+            move_open
+            ):
+
         if move_open:
             self.protocol.comment("opening the shutter")
         else:
